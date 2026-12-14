@@ -125,7 +125,9 @@ input[aria-invalid=true]{border-color:#c0392b!important}
 <div style="display: flex; flex-direction: column; gap: 6px; "><label for="cidade" style="font-size: 15px; font-weight: 600; color: #14202e">Cidade / UF</label><input id="cidade" name="cidade" type="text" style="font-family: inherit; font-size: 17px; padding: 12px 14px; border: 1px solid #b9c3cf; border-radius: 4px; min-height: 48px; box-sizing: border-box"></div>
 <div style="display: flex; flex-direction: column; gap: 6px; "><label for="serie" style="font-size: 15px; font-weight: 600; color: #14202e">Número de série do Pentacam®</label><input id="serie" name="serie" type="text" style="font-family: inherit; font-size: 17px; padding: 12px 14px; border: 1px solid #b9c3cf; border-radius: 4px; min-height: 48px; box-sizing: border-box" required></div>
 <div style="display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1"><label for="mensagem" style="font-size: 15px; font-weight: 600; color: #14202e">Mensagem (opcional)</label><textarea id="mensagem" name="mensagem" rows="3" style="font-family: inherit; font-size: 17px; padding: 12px 14px; border: 1px solid #b9c3cf; border-radius: 4px; resize: vertical"></textarea></div>
-<button type="submit" style="grid-column: 1 / -1; justify-self: start; background: #0a86cc; color: #ffffff; border: 0; font-family: inherit; font-size: 18px; font-weight: 700; padding: 16px 32px 14px; min-height: 48px; cursor: pointer">Enviar</button>
+<p style="grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.5; color: #4a5566">Usaremos seus dados apenas para responder a esta solicitação sobre o seu Pentacam®.</p>
+<input type="checkbox" name="botcheck" id="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" style="display: none">
+<button type="submit" id="btn-enviar" style="grid-column: 1 / -1; justify-self: start; background: #0a86cc; color: #ffffff; border: 0; font-family: inherit; font-size: 18px; font-weight: 700; padding: 16px 32px 14px; min-height: 48px; cursor: pointer">Enviar</button>
 <div id="form-status" role="status" aria-live="polite" style="grid-column: 1 / -1; font-size: 16px; line-height: 1.5; color: #14202e"></div>
 </form>
 </div>
@@ -157,33 +159,49 @@ input[aria-invalid=true]{border-color:#c0392b!important}
 </div>
 <script>
 {
+  const KEY = '87ad6781-df69-45ae-839f-c8d7a8ed0d24';
   const f = document.getElementById('form-verificacao');
   const st = document.getElementById('form-status');
+  const btn = document.getElementById('btn-enviar');
   const val = id => (document.getElementById(id)?.value || '').trim();
-  f.addEventListener('submit', e => {
+  const fallback = 'Não conseguimos enviar agora. Envie seus dados para info@oculus.com.br ou ligue (11) 2533-2533.';
+  f.addEventListener('submit', async e => {
     e.preventDefault();
-    const req = ['nome', 'instituicao', 'email', 'serie'];
     let bad = null;
-    for (const id of req) {
+    for (const id of ['nome', 'instituicao', 'email', 'serie']) {
       const el = document.getElementById(id);
       const ok = id === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(el.value.trim()) : el.value.trim() !== '';
       el.setAttribute('aria-invalid', ok ? 'false' : 'true');
       if (!ok && !bad) bad = el;
     }
-    if (bad) {
-      st.textContent = 'Preencha nome, instituição, e-mail válido e número de série.';
-      bad.focus();
-      return;
+    if (bad) { st.textContent = 'Preencha nome, instituição, e-mail válido e número de série.'; bad.focus(); return; }
+    if (document.getElementById('botcheck').checked) return;
+    btn.disabled = true; btn.textContent = 'Enviando…'; st.textContent = '';
+    const dados = {
+      access_key: KEY,
+      subject: 'LP Pentacam® 2003–2015 – verificação ' + val('serie'),
+      from_name: 'Landing page Pentacam® trade-in',
+      'Nome': val('nome'), 'Instituição': val('instituicao'), email: val('email'),
+      'Telefone / WhatsApp': val('telefone'), 'Cidade / UF': val('cidade'),
+      'Número de série': val('serie'), 'Mensagem': val('mensagem')
+    };
+    try {
+      const r = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(dados)
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.success) {
+        f.reset();
+        st.textContent = 'Recebemos sua solicitação. A equipe OCULUS Brasil vai confirmar a situação do seu Pentacam® e entrar em contato.';
+      } else {
+        st.textContent = fallback;
+      }
+    } catch (err) {
+      st.textContent = fallback;
     }
-    const linhas = [
-      'Solicitação de verificação – Pentacam® 2003–2015', '',
-      'Nome: ' + val('nome'), 'Instituição: ' + val('instituicao'), 'E-mail: ' + val('email'),
-      'Telefone / WhatsApp: ' + val('telefone'), 'Cidade / UF: ' + val('cidade'),
-      'Número de série: ' + val('serie'), '', 'Mensagem: ' + val('mensagem')
-    ];
-    const url = 'mailto:info@oculus.com.br?subject=' + encodeURIComponent('Verificação Pentacam® – ' + val('serie')) + '&body=' + encodeURIComponent(linhas.join('\n'));
-    window.location.href = url;
-    st.textContent = 'Abrimos seu aplicativo de e-mail com a mensagem pronta para info@oculus.com.br. Se ele não abrir, envie esses dados para info@oculus.com.br ou ligue (11) 2533-2533.';
+    btn.disabled = false; btn.textContent = 'Enviar';
   });
 }
 </script>
